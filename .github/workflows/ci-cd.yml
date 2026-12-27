@@ -1,0 +1,192 @@
+name: CI-CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  PYTHON_VERSION: "3.12"
+  IMAGE_NAME: heart-disease-api
+  MLFLOW_DISABLE_AGENT_HINT: "1"
+
+jobs:
+  lint:
+    name: Lint (flake8)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install flake8==7.5.0
+      - name: flake8
+        run: flake8 src api scripts tests --count --show-source --statistics
+
+  test:
+    name: Unit tests (pytest)
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install -e .
+      - name: Run tests
+        run: pytest -v --junitxml=reports/junit.xml 2>&1 | tee reports/pytest.log
+        shell: bash -o pipefail {0}
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: reports/
+
+  train:
+    name: Train & track model
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install -e .
+      - name: Download / clean data
+        run: python scripts/download_data.py
+      - name: Train models (MLflow tracking)
+        run: python -m heart_disease.train 2>&1 | tee train.log
+        shell: bash -o pipefail {0}
+      - name: Upload model & MLflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-artifacts
+          path: |
+            models/
+            mlflow.db
+            mlruns/
+            train.log
+
+  docker:
+    name: Build & smoke-test container
+    needs: train
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: model-artifacts
+          path: .
+      - name: Build image
+        run: docker build -t $IMAGE_NAME:${{ github.sha }} -t $IMAGE_NAME:latest .
+      - name: Run container
+        run: |
+          docker run -d --name api -p 8000:8000 $IMAGE_NAME:latest
+          for i in $(seq 1 30); do
+            curl -fs localhost:8000/health && break || sleep 2
+          done
+      - name: Smoke test /predict
+        run: |
+          curl -fs -X POST localhost:8000/predict \
+            -H "Content-Type: application/json" \
+            -d @sample_request.json | tee predict.json
+          python3 -c "import json;r=json.load(open('predict.json'));assert r['prediction'] in (0,1)"
+      - name: Docker proof (image, running container, responses)
+        run: |
+          echo "### Docker image" ; docker images $IMAGE_NAME
+          echo "### Running container" ; docker ps --filter name=api
+          {
+            echo "## Docker build & run verification"
+            echo '### `docker images`'; echo '```'; docker images $IMAGE_NAME; echo '```'
+            echo '### `docker ps`'; echo '```'; docker ps --filter name=api; echo '```'
+            echo '### `GET /health`'; echo '```json'; curl -s localhost:8000/health; echo; echo '```'
+            echo '### `POST /predict` (sample_request.json)'; echo '```json'; cat predict.json; echo; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Container logs
+        if: always()
+        run: docker logs api
+      - name: Save image
+        run: docker save $IMAGE_NAME:latest | gzip > image.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docker-image
+          path: image.tar.gz
+          retention-days: 3
+
+  deploy-k8s:
+    name: Deploy to Kubernetes (kind) & verify
+    needs: docker
+    runs-on: ubuntu-latest
+    env:
+      NS: heart-disease
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: docker-image
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: mlops
+      - name: Load image into cluster
+        run: |
+          docker load < image.tar.gz
+          kind load docker-image $IMAGE_NAME:latest --name mlops
+      - name: Apply manifests
+        run: |
+          kubectl apply -f k8s/namespace.yaml
+          kubectl apply -f k8s/deployment.yaml -f k8s/service.yaml -f k8s/hpa.yaml -f k8s/monitoring.yaml
+          kubectl -n $NS rollout status deploy/heart-disease-api --timeout=180s
+          kubectl -n $NS rollout status deploy/prometheus --timeout=180s
+      - name: Cluster resources
+        run: kubectl -n $NS get deploy,pods,svc,hpa -o wide
+      - name: Verify endpoints through the Service
+        run: |
+          kubectl -n $NS port-forward svc/heart-disease-api 8080:80 &
+          sleep 5
+          curl -fs localhost:8080/health
+          for i in $(seq 1 20); do
+            curl -fs -X POST localhost:8080/predict -H "Content-Type: application/json" \
+              -d @sample_request.json > /dev/null
+          done
+          curl -fs -X POST localhost:8080/predict -H "Content-Type: application/json" \
+            -d @sample_request.json | tee k8s_predict.json
+      - name: Verify Prometheus is scraping the API
+        run: |
+          kubectl -n $NS port-forward svc/prometheus 9090:9090 &
+          sleep 25
+          curl -fs "localhost:9090/api/v1/targets" | python3 -c \
+            "import json,sys;t=json.load(sys.stdin)['data']['activeTargets'];[print(x['labels'].get('pod'),x['health']) for x in t];assert any(x['health']=='up' for x in t)"
+          curl -fs "localhost:9090/api/v1/query?query=sum(model_predictions_total)" | tee prom_query.json
+      - name: Kubernetes proof summary
+        if: success()
+        run: |
+          {
+            echo "## Kubernetes deployment verification (kind)"
+            echo '### `kubectl get deploy,pods,svc,hpa`'; echo '```'
+            kubectl -n $NS get deploy,pods,svc,hpa -o wide; echo '```'
+            echo '### `POST /predict` through the Service'; echo '```json'; cat k8s_predict.json; echo; echo '```'
+            echo '### Prometheus query `sum(model_predictions_total)`'; echo '```json'; cat prom_query.json; echo; echo '```'
+            echo '### API request logs (last 10)'; echo '```'
+            kubectl -n $NS logs -l app=heart-disease-api --tail=10 --prefix; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: API pod logs
+        if: always()
+        run: kubectl -n $NS logs -l app=heart-disease-api --tail=30 --prefix
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: k8s-verification
+          path: |
+            k8s_predict.json
+            prom_query.json

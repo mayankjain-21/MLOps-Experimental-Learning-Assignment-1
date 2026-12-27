@@ -1,0 +1,10 @@
+# Minimal runtime dependencies for the serving container
+fastapi==0.166.0
+uvicorn==0.56.0
+pydantic==2.14.4
+prometheus-client==0.26.0
+pandas==3.1.2
+numpy==2.5.5
+scikit-learn==1.9.1
+xgboost==3.4.1
+joblib==1.6.0

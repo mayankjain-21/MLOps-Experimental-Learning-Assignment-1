@@ -1,0 +1,20 @@
+# Requires an ingress controller (Minikube: `minikube addons enable ingress`).
+# Add "<minikube ip> heart.local" to /etc/hosts, then: curl http://heart.local/health
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: heart-disease-api
+  namespace: heart-disease
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: heart.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: heart-disease-api
+                port:
+                  name: http

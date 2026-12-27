@@ -1,0 +1,4 @@
+,cv_accuracy_mean,cv_precision_mean,cv_recall_mean,cv_f1_mean,cv_roc_auc_mean,cv_accuracy_std,cv_precision_std,cv_recall_std,cv_f1_std,cv_roc_auc_std,test_accuracy,test_precision,test_recall,test_f1,test_roc_auc
+logistic_regression,0.8469,0.8794,0.783,0.8238,0.9071,0.0222,0.0709,0.0619,0.0248,0.0197,0.8689,0.8125,0.9286,0.8667,0.96
+random_forest,0.8099,0.8253,0.7557,0.7829,0.8954,0.015,0.055,0.0859,0.0288,0.0263,0.8852,0.8387,0.9286,0.8814,0.9556
+xgboost,0.8345,0.8537,0.7826,0.8107,0.8912,0.0238,0.0589,0.0893,0.0335,0.0177,0.9016,0.8667,0.9286,0.8966,0.9545
