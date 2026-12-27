@@ -31,7 +31,24 @@
           "expr": "max(model_loaded)",
           "legendFormat": ""
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      }
     },
     {
       "id": 2,
@@ -53,7 +70,24 @@
           "expr": "sum(model_predictions_total)",
           "legendFormat": ""
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      }
     },
     {
       "id": 3,
@@ -78,7 +112,19 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps"
+          "unit": "reqps",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
         },
         "overrides": []
       }
@@ -106,7 +152,27 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percent"
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 5
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
         },
         "overrides": []
       }
@@ -201,7 +267,7 @@
     },
     {
       "id": 8,
-      "title": "Predicted disease probability distribution",
+      "title": "Predicted disease probability distribution (last 15m)",
       "type": "bargauge",
       "datasource": {
         "type": "prometheus",
@@ -216,10 +282,37 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (le)(increase(model_prediction_probability_bucket[15m]))",
-          "legendFormat": "{{le}}"
+          "expr": "sum by (le)(increase(model_prediction_probability_bucket{le!=\"+Inf\"}[15m]))",
+          "legendFormat": "{{le}}",
+          "format": "heatmap"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "continuous-GrYlRd"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "displayMode": "gradient",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
     }
   ]
 }

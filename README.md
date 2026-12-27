@@ -5,7 +5,8 @@ It covers the full model lifecycle: data acquisition, EDA, model training and tu
 
 | Item | Location |
 |---|---|
-| Final report | [docs/REPORT.md](docs/REPORT.md) (and `docs/MLOps_Assignment_Report.docx`) |
+| Final report | [docs/REPORT.md](docs/REPORT.md), plus `docs/MLOps_Assignment_Report.docx` and `.pdf` (built with `python scripts/build_report.py --pdf`) |
+| Screenshot guide | [screenshots/README.md](screenshots/README.md) |
 | Architecture diagram | [docs/architecture.png](docs/architecture.png) |
 | Repository | `https://github.com/mayankjain-21/MLOps-Experimental-Learning-Assignment-1` |
 
