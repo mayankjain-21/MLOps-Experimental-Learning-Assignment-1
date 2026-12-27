@@ -9,6 +9,6 @@ pytest==9.2.0
 httpx==0.29.0
 flake8==7.5.0
 # notebooks
-jupyter
-nbconvert
+jupyter==1.1.1
+nbconvert==7.17.2
 python-docx==1.2.0  # report generation

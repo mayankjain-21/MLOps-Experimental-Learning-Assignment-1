@@ -125,6 +125,7 @@ minikube addons enable metrics-server
 docker build -t heart-disease-api:latest .
 minikube image load heart-disease-api:latest
 kubectl apply -f k8s/namespace.yaml
+kubectl -n heart-disease create configmap grafana-dashboards --from-file=monitoring/grafana/dashboards/
 kubectl apply -f k8s/
 kubectl -n heart-disease get pods,svc,ingress,hpa
 ```
@@ -195,7 +196,11 @@ Screenshot the job logs as deployment proof.
 2. **test** — pytest with a JUnit report, uploaded as an artifact.
 3. **train** — downloads the data, trains with MLflow and uploads `models/`, `mlflow.db`, `mlruns/` and the training log.
 4. **docker** — builds the image, runs the container, smoke-tests `/predict`, prints the container logs and uploads the image tarball.
-5. **deploy-k8s** — deploys the image to a kind Kubernetes cluster, verifies `/health` and `/predict` through the Service, checks Prometheus scraping and prints the pod logs.
+5. **deploy-k8s** — creates a kind Kubernetes cluster with MetalLB so the `LoadBalancer` Service gets a real external IP. It then:
+   - deploys the API, Prometheus and Grafana;
+   - calls `/health`, `/predict` and `/model` through the load-balancer IP;
+   - sends test traffic and confirms Prometheus is scraping the pods;
+   - uploads screenshots of Grafana, Prometheus and Swagger as the `monitoring-screenshots` artifact.
 
 Each stage depends on the previous one, so a failure stops the pipeline with clear logs.
 

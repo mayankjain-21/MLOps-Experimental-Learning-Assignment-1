@@ -1,4 +1,7 @@
-# Prometheus (scrapes annotated API pods) + Grafana (pre-provisioned datasource).
+# Prometheus (scrapes annotated API pods) + Grafana (pre-provisioned datasource + dashboard).
+# Dashboard ConfigMap is created from the repo JSON (single source of truth):
+#   kubectl -n heart-disease create configmap grafana-dashboards \
+#     --from-file=monitoring/grafana/dashboards/
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -106,6 +109,21 @@ data:
         url: http://prometheus:9090
         isDefault: true
 ---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-provider
+  namespace: heart-disease
+data:
+  dashboards.yml: |
+    apiVersion: 1
+    providers:
+      - name: heart-disease
+        folder: MLOps
+        type: file
+        options:
+          path: /var/lib/grafana/dashboards
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -124,12 +142,22 @@ spec:
           image: grafana/grafana:11.1.0
           env:
             - {name: GF_SECURITY_ADMIN_PASSWORD, value: admin}
+            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "true"}
+            - {name: GF_AUTH_ANONYMOUS_ORG_ROLE, value: Viewer}
           ports: [{containerPort: 3000}]
+          readinessProbe:
+            httpGet: {path: /api/health, port: 3000}
           volumeMounts:
             - {name: datasource, mountPath: /etc/grafana/provisioning/datasources}
+            - {name: provider, mountPath: /etc/grafana/provisioning/dashboards}
+            - {name: dashboards, mountPath: /var/lib/grafana/dashboards}
       volumes:
         - name: datasource
           configMap: {name: grafana-datasource}
+        - name: provider
+          configMap: {name: grafana-dashboard-provider}
+        - name: dashboards
+          configMap: {name: grafana-dashboards, optional: true}
 ---
 apiVersion: v1
 kind: Service

@@ -131,6 +131,9 @@ jobs:
       NS: heart-disease
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
       - uses: actions/download-artifact@v7
         with:
           name: docker-image
@@ -138,6 +141,25 @@ jobs:
         uses: helm/kind-action@v1
         with:
           cluster_name: mlops
+      - name: Install MetalLB (LoadBalancer implementation for kind)
+        run: |
+          kubectl apply -f https://raw.githubusercontent.com/metallb/metallb/v0.14.8/config/manifests/metallb-native.yaml
+          kubectl -n metallb-system wait --for=condition=ready pod -l app=metallb --timeout=180s
+          SUBNET=$(docker network inspect kind | jq -r '.[0].IPAM.Config[] | select(.Subnet | contains(".")) | .Subnet')
+          PREFIX=$(echo "$SUBNET" | cut -d. -f1-2)
+          echo "kind subnet: $SUBNET -> LB pool $PREFIX.255.200-$PREFIX.255.250"
+          cat > metallb-pool.yaml <<YAML
+          apiVersion: metallb.io/v1beta1
+          kind: IPAddressPool
+          metadata: {name: kind-pool, namespace: metallb-system}
+          spec: {addresses: ["$PREFIX.255.200-$PREFIX.255.250"]}
+          ---
+          apiVersion: metallb.io/v1beta1
+          kind: L2Advertisement
+          metadata: {name: l2, namespace: metallb-system}
+          YAML
+          # the MetalLB admission webhook can take a few seconds to accept requests
+          for i in $(seq 1 20); do kubectl apply -f metallb-pool.yaml && break || sleep 5; done
       - name: Load image into cluster
         run: |
           docker load < image.tar.gz
@@ -145,40 +167,64 @@ jobs:
       - name: Apply manifests
         run: |
           kubectl apply -f k8s/namespace.yaml
+          kubectl -n $NS create configmap grafana-dashboards --from-file=monitoring/grafana/dashboards/
           kubectl apply -f k8s/deployment.yaml -f k8s/service.yaml -f k8s/hpa.yaml -f k8s/monitoring.yaml
           kubectl -n $NS rollout status deploy/heart-disease-api --timeout=180s
           kubectl -n $NS rollout status deploy/prometheus --timeout=180s
+          kubectl -n $NS rollout status deploy/grafana --timeout=180s
+      - name: Wait for LoadBalancer external IP
+        run: |
+          for i in $(seq 1 30); do
+            IP=$(kubectl -n $NS get svc heart-disease-api -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+            [ -n "$IP" ] && break || sleep 3
+          done
+          [ -n "$IP" ] || { echo "LoadBalancer IP not assigned"; exit 1; }
+          echo "LB_IP=$IP" >> "$GITHUB_ENV"
+          echo "LoadBalancer external IP: $IP"
       - name: Cluster resources
         run: kubectl -n $NS get deploy,pods,svc,hpa -o wide
-      - name: Verify endpoints through the Service
+      - name: Verify endpoints through the LoadBalancer
         run: |
-          kubectl -n $NS port-forward svc/heart-disease-api 8080:80 &
-          sleep 5
-          curl -fs localhost:8080/health
-          for i in $(seq 1 20); do
-            curl -fs -X POST localhost:8080/predict -H "Content-Type: application/json" \
-              -d @sample_request.json > /dev/null
-          done
-          curl -fs -X POST localhost:8080/predict -H "Content-Type: application/json" \
-            -d @sample_request.json | tee k8s_predict.json
+          echo "--- GET http://$LB_IP/health"
+          curl -fs http://$LB_IP/health; echo
+          echo "--- POST http://$LB_IP/predict"
+          curl -fs -X POST http://$LB_IP/predict -H "Content-Type: application/json" \
+            -d @sample_request.json | tee k8s_predict.json; echo
+          echo "--- GET http://$LB_IP/model"
+          curl -fs http://$LB_IP/model; echo
+      - name: Generate traffic for monitoring
+        run: |
+          pip install -q requests==2.34.2 playwright
+          python scripts/load_test.py --url http://$LB_IP -n 1500 --delay 0.1 > load_test.log 2>&1 &
+          sleep 75
       - name: Verify Prometheus is scraping the API
         run: |
-          kubectl -n $NS port-forward svc/prometheus 9090:9090 &
-          sleep 25
+          kubectl -n $NS port-forward svc/prometheus 9090:9090 > /dev/null 2>&1 &
+          sleep 5
           curl -fs "localhost:9090/api/v1/targets" | python3 -c \
             "import json,sys;t=json.load(sys.stdin)['data']['activeTargets'];[print(x['labels'].get('pod'),x['health']) for x in t];assert any(x['health']=='up' for x in t)"
           curl -fs "localhost:9090/api/v1/query?query=sum(model_predictions_total)" | tee prom_query.json
+      - name: Capture monitoring screenshots (Grafana, Prometheus, Swagger)
+        run: |
+          python -m playwright install --with-deps chromium > /dev/null
+          kubectl -n $NS port-forward svc/grafana 3000:3000 > /dev/null 2>&1 &
+          kubectl -n $NS port-forward svc/prometheus 9090:9090 > /dev/null 2>&1 &
+          sleep 5
+          python scripts/capture_screenshots.py --api http://$LB_IP \
+            --grafana http://localhost:3000 --prometheus http://localhost:9090 --out ci-screenshots
+          cat load_test.log || true
       - name: Kubernetes proof summary
         if: success()
         run: |
           {
-            echo "## Kubernetes deployment verification (kind)"
+            echo "## Kubernetes deployment verification (kind + MetalLB)"
             echo '### `kubectl get deploy,pods,svc,hpa`'; echo '```'
             kubectl -n $NS get deploy,pods,svc,hpa -o wide; echo '```'
-            echo '### `POST /predict` through the Service'; echo '```json'; cat k8s_predict.json; echo; echo '```'
+            echo "### \`POST http://$LB_IP/predict\` through the LoadBalancer"; echo '```json'; cat k8s_predict.json; echo; echo '```'
             echo '### Prometheus query `sum(model_predictions_total)`'; echo '```json'; cat prom_query.json; echo; echo '```'
             echo '### API request logs (last 10)'; echo '```'
             kubectl -n $NS logs -l app=heart-disease-api --tail=10 --prefix; echo '```'
+            echo '### Screenshots'; echo 'Download the `monitoring-screenshots` artifact below.'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: API pod logs
         if: always()
@@ -190,3 +236,9 @@ jobs:
           path: |
             k8s_predict.json
             prom_query.json
+            load_test.log
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: monitoring-screenshots
+          path: ci-screenshots/

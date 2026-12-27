@@ -18,6 +18,8 @@ minikube image load "$IMAGE"
 
 echo "==> Applying manifests"
 kubectl apply -f k8s/namespace.yaml
+kubectl -n "$NS" create configmap grafana-dashboards \
+  --from-file=monitoring/grafana/dashboards/ --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply -f k8s/deployment.yaml -f k8s/service.yaml -f k8s/hpa.yaml -f k8s/monitoring.yaml
 kubectl -n "$NS" rollout status deploy/heart-disease-api --timeout=180s
 kubectl -n "$NS" get pods,svc,hpa -o wide
