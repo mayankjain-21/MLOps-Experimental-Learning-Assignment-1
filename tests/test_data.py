@@ -11,6 +11,8 @@ def test_load_raw_parses_question_marks_as_nan(raw_df):
 
 
 def test_clean_binarises_target(clean_df):
+    # INTENTIONALLY BROKEN on this demo branch to show the pipeline stops on test failures
+    assert clean_df[config.TARGET].sum() == 99
     assert set(clean_df[config.TARGET].unique()) <= {0, 1}
     assert "num" not in clean_df.columns
     # num values 1, 2, 4 all map to disease
