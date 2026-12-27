@@ -16,8 +16,8 @@ jobs:
     name: Lint (flake8)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: pip install flake8==7.5.0
@@ -29,8 +29,8 @@ jobs:
     needs: lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -43,7 +43,7 @@ jobs:
         shell: bash -o pipefail {0}
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: test-results
           path: reports/
@@ -53,8 +53,8 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -68,7 +68,7 @@ jobs:
         run: python -m heart_disease.train 2>&1 | tee train.log
         shell: bash -o pipefail {0}
       - name: Upload model & MLflow artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: model-artifacts
           path: |
@@ -82,8 +82,8 @@ jobs:
     needs: train
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
         with:
           name: model-artifacts
           path: .
@@ -117,7 +117,7 @@ jobs:
         run: docker logs api
       - name: Save image
         run: docker save $IMAGE_NAME:latest | gzip > image.tar.gz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: docker-image
           path: image.tar.gz
@@ -130,8 +130,8 @@ jobs:
     env:
       NS: heart-disease
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
         with:
           name: docker-image
       - name: Create kind cluster
@@ -183,7 +183,7 @@ jobs:
       - name: API pod logs
         if: always()
         run: kubectl -n $NS logs -l app=heart-disease-api --tail=30 --prefix
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: k8s-verification

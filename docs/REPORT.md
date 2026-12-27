@@ -2,7 +2,7 @@
 
 **Course:** Machine Learning Operations (AIMLCZG523) — Assignment 01
 **Student:** _<Your Name> (<Student ID>)_
-**Repository:** _https://github.com/<your-username>/heart-disease-mlops_
+**Repository:** _https://github.com/mayankjain-21/MLOps-Experimental-Learning-Assignment-1_
 **Demo video:** _<link to video>_
 
 ---
@@ -337,4 +337,4 @@ docker compose up --build
 
 ## Appendix B – Repository Link
 
-_https://github.com/<your-username>/heart-disease-mlops_
+_https://github.com/mayankjain-21/MLOps-Experimental-Learning-Assignment-1_

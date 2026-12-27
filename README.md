@@ -7,7 +7,7 @@ It covers the full model lifecycle: data acquisition, EDA, model training and tu
 |---|---|
 | Final report | [docs/REPORT.md](docs/REPORT.md) (and `docs/MLOps_Assignment_Report.docx`) |
 | Architecture diagram | [docs/architecture.png](docs/architecture.png) |
-| Repository | `https://github.com/<your-username>/heart-disease-mlops` |
+| Repository | `https://github.com/mayankjain-21/MLOps-Experimental-Learning-Assignment-1` |
 
 ![architecture](docs/architecture.png)
 
