@@ -196,6 +196,10 @@ lint ──► test ──► train ──► docker ──► deploy-k8s
 | docker | build image → run container → smoke-test `/predict` → print container logs | `docker-image` |
 | deploy-k8s | kind + MetalLB → deploy → test via the LoadBalancer IP → load test → Prometheus check → screenshots | `k8s-verification`, `monitoring-screenshots` |
 
+**About the CI screenshots:** S3 and the job graph in S5 are captures of the public GitHub Actions pages.
+GitHub shows step logs only to signed-in users, so S4–S8 and S11 reproduce the step output of the same runs, taken unedited from the GitHub API (`gh run view --log`).
+The run link is printed at the top of each image, so every value can be checked against the live run.
+
 **Failure handling:**
 
 - Every job `needs` the previous one, and output is piped with `set -o pipefail`.
