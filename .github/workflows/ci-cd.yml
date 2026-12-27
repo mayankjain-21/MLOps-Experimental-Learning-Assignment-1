@@ -43,7 +43,7 @@ jobs:
         shell: bash -o pipefail {0}
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: test-results
           path: reports/
@@ -68,7 +68,7 @@ jobs:
         run: python -m heart_disease.train 2>&1 | tee train.log
         shell: bash -o pipefail {0}
       - name: Upload model & MLflow artifacts
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: model-artifacts
           path: |
@@ -83,7 +83,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v7
         with:
           name: model-artifacts
           path: .
@@ -117,7 +117,7 @@ jobs:
         run: docker logs api
       - name: Save image
         run: docker save $IMAGE_NAME:latest | gzip > image.tar.gz
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: docker-image
           path: image.tar.gz
@@ -131,7 +131,7 @@ jobs:
       NS: heart-disease
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v7
         with:
           name: docker-image
       - name: Create kind cluster
@@ -183,7 +183,7 @@ jobs:
       - name: API pod logs
         if: always()
         run: kubectl -n $NS logs -l app=heart-disease-api --tail=30 --prefix
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: k8s-verification
